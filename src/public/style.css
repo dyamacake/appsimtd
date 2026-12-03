@@ -1,0 +1,35 @@
+:root {
+  --azul: #0b3d91;
+  --verde: #1a7f37;
+  --cinza: #f4f6f8;
+  --borda: #d8dee4;
+}
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; background: var(--cinza); color: #222; }
+header { background: var(--azul); color: #fff; padding: 1.2rem 2rem; }
+header h1 { margin: 0 0 .2rem; font-size: 1.5rem; }
+header p { margin: 0; opacity: .85; }
+main { max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; display: grid; gap: 1.2rem; }
+.card { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 1.2rem 1.4rem; }
+.card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+h2 { margin-top: 0; font-size: 1.15rem; color: var(--azul); }
+button { background: var(--azul); color: #fff; border: none; border-radius: 6px; padding: .55rem 1rem; cursor: pointer; font-size: .9rem; }
+button:hover { filter: brightness(1.15); }
+.grid-taxas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .8rem; margin-top: 1rem; }
+.taxa-item { background: var(--cinza); border-radius: 8px; padding: .7rem .9rem; }
+.taxa-item .nome { font-size: .8rem; color: #555; }
+.taxa-item .valor { font-size: 1.3rem; font-weight: 700; color: var(--azul); }
+.taxa-item .data { font-size: .75rem; color: #777; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: .5rem .6rem; border-bottom: 1px solid var(--borda); text-align: left; }
+th { background: var(--cinza); }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .9rem; align-items: end; }
+label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; color: #444; }
+input, select { padding: .5rem; border: 1px solid var(--borda); border-radius: 6px; font-size: .95rem; }
+.resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem; margin-bottom: 1rem; }
+.resumo .item { border-left: 4px solid var(--verde); background: var(--cinza); border-radius: 6px; padding: .7rem .9rem; }
+.resumo .rotulo { font-size: .78rem; color: #555; }
+.resumo .numero { font-size: 1.15rem; font-weight: 700; }
+.negativo { color: #b02a2a; }
+.positivo { color: var(--verde); }
+footer { text-align: center; color: #777; font-size: .8rem; padding: 1.5rem 0 2.5rem; }

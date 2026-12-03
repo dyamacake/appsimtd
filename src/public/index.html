@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador Tesouro Direto</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Simulador Tesouro Direto</h1>
+    <p>Compare titulos do Tesouro Direto com a Selic e o IPCA</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Taxas de referencia</h2>
+      <button id="btnTaxas">Atualizar taxas do Banco Central</button>
+      <div id="taxas" class="grid-taxas"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Titulos disponiveis</h2>
+        <button id="btnAtualizar">Importar titulos do Tesouro Direto</button>
+      </div>
+      <table id="tabelaTitulos">
+        <thead>
+          <tr><th>Titulo</th><th>Vencimento</th><th>Taxa (% a.a.)</th><th>Preco unitario</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Nova simulacao</h2>
+      <form id="formSim">
+        <label>Titulo
+          <select id="selTitulo"><option value="">-- selecione --</option></select>
+        </label>
+        <label>Taxa anual (% a.a.) <input type="number" id="taxaAnual" step="0.01" min="0" placeholder="ex: 6.25" /></label>
+        <label>Aporte inicial (R$) <input type="number" id="aporteInicial" step="0.01" min="0" value="1000" /></label>
+        <label>Aporte mensal (R$) <input type="number" id="aporteMensal" step="0.01" min="0" value="500" /></label>
+        <label>Prazo (anos) <input type="number" id="anos" step="1" min="1" max="50" value="10" /></label>
+        <button type="submit">Simular</button>
+      </form>
+    </section>
+
+    <section class="card" id="cardResultado" hidden>
+      <h2>Resultado</h2>
+      <div id="resultado"></div>
+    </section>
+  </main>
+
+  <footer>Fontes: Tesouro Direto (precos e taxas) e Banco Central do Brasil (SGS + Focus)</footer>
+  <script src="app.js"></script>
+</body>
+</html>
