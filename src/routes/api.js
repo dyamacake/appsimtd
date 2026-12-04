@@ -99,15 +99,47 @@ router.get("/titulos", async (req, res) => {
   res.json(rows);
 });
 
-// GET /api/titulos/logs - historico resumido das importacoes
+// GET /api/titulos/logs - historico resumido das importacoes (com filtro de periodo e mensagem_erro)
 router.get("/titulos/logs", async (req, res) => {
+  const { dataInicio, dataFim, mensagemErro } = req.query;
+  const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+
+  if (dataInicio && !isoDateRe.test(String(dataInicio))) {
+    return res.status(400).json({ erro: "dataInicio invalida. Use o formato AAAA-MM-DD." });
+  }
+  if (dataFim && !isoDateRe.test(String(dataFim))) {
+    return res.status(400).json({ erro: "dataFim invalida. Use o formato AAAA-MM-DD." });
+  }
+  if (dataInicio && dataFim && String(dataInicio) > String(dataFim)) {
+    return res.status(400).json({ erro: "A data inicial nao pode ser maior que a data final." });
+  }
+
+  const where = [];
+  const params = [];
+
+  if (dataInicio) {
+    where.push("criado_em >= ?");
+    params.push(`${dataInicio} 00:00:00`);
+  }
+  if (dataFim) {
+    where.push("criado_em <= ?");
+    params.push(`${dataFim} 23:59:59`);
+  }
+  if (mensagemErro && String(mensagemErro).trim()) {
+    where.push("mensagem_erro LIKE ?");
+    params.push(`%${String(mensagemErro).trim()}%`);
+  }
+
+  const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const [rows] = await pool.query(
     `SELECT id, origem, acao, status, http_status, nome_arquivo, tamanho_bytes,
             layout_compativel, qtd_recebidos, qtd_importados, qtd_ignorados,
             mensagem_erro, duracao_ms, criado_em
      FROM logs_importacao_titulos
+     ${sqlWhere}
      ORDER BY id DESC
-     LIMIT 30`
+     LIMIT 100`,
+    params
   );
   res.json(rows);
 });
@@ -293,10 +325,36 @@ router.post("/titulos/importar", async (req, res) => {
   }
 });
 
+async function buscarUltimasTaxasDoBanco() {
+  const [rows] = await pool.query(
+    `SELECT indicador, valor, data_referencia, atualizado_em
+     FROM taxas
+     ORDER BY atualizado_em DESC, data_referencia DESC, id DESC`
+  );
+  const porIndicador = new Map();
+  for (const r of rows) {
+    if (!porIndicador.has(r.indicador)) {
+      porIndicador.set(r.indicador, r);
+    }
+  }
+  return [...porIndicador.values()].sort((a, b) => a.indicador.localeCompare(b.indicador));
+}
+
+// GET /api/taxas/salvas - taxas ja gravadas na tabela taxas do MySQL
+router.get("/taxas/salvas", async (req, res) => {
+  try {
+    const tabela_taxas = await buscarUltimasTaxasDoBanco();
+    res.json({ tabela_taxas });
+  } catch (e) {
+    res.status(500).json({ erro: `Falha ao consultar tabela taxas: ${e.message}`, tabela_taxas: [] });
+  }
+});
+
 // GET /api/taxas - Selic, Meta Selic, IPCA, IGP-M e projecoes Focus (com cache no MySQL)
 router.get("/taxas", async (req, res) => {
   try {
     const t = await buscarTaxasCompletas();
+    const erros = Array.isArray(t.erros) ? [...t.erros] : [];
     const gravar = [];
     const push = (ind, info) => {
       if (info && info.valor != null) gravar.push([ind, info.valor, info.data]);
@@ -311,22 +369,39 @@ router.get("/taxas", async (req, res) => {
     push("IPCA_PROJ", t.ipca_proj);
     push("IGPM_PROJ", t.igpm_proj);
 
-    for (const [ind, val, data] of gravar) {
-      let dt = null;
-      if (data) {
-        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(data);
-        dt = m ? `${m[3]}-${m[2]}-${m[1]}` : String(data).slice(0, 10);
+    let tabela_taxas = [];
+    try {
+      for (const [ind, val, data] of gravar) {
+        let dt = null;
+        if (data) {
+          const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(data);
+          dt = m ? `${m[3]}-${m[2]}-${m[1]}` : String(data).slice(0, 10);
+        }
+        await pool.query(
+          `INSERT INTO taxas (indicador, valor, data_referencia, atualizado_em)
+           VALUES (?, ?, ?, NOW())
+           ON DUPLICATE KEY UPDATE valor = VALUES(valor), atualizado_em = NOW()`,
+          [ind, val, dt]
+        );
       }
-      await pool.query(
-        `INSERT INTO taxas (indicador, valor, data_referencia, atualizado_em)
-         VALUES (?, ?, ?, NOW())
-         ON DUPLICATE KEY UPDATE valor = VALUES(valor), atualizado_em = NOW()`,
-        [ind, val, dt]
-      );
+      tabela_taxas = await buscarUltimasTaxasDoBanco();
+    } catch (dbErr) {
+      erros.push(`Falha ao gravar/ler tabela taxas no MySQL: ${dbErr.message}`);
     }
-    res.json(t);
+
+    res.json({ ...t, erros, tabela_taxas });
   } catch (e) {
-    res.status(502).json({ erro: `Falha ao consultar Banco Central: ${e.message}` });
+    let tabela_taxas = [];
+    try {
+      tabela_taxas = await buscarUltimasTaxasDoBanco();
+    } catch {
+      tabela_taxas = [];
+    }
+    res.status(502).json({
+      erro: `Falha ao consultar Banco Central: ${e.message}`,
+      erros: Array.isArray(e.erros) && e.erros.length ? e.erros : [e.message],
+      tabela_taxas,
+    });
   }
 });
 

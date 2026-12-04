@@ -40,8 +40,13 @@ footer { text-align: center; color: #777; font-size: .8rem; padding: 1.5rem 0 2.
 .upload-label input[type="file"] { font-size: .82rem; }
 button:disabled { opacity: .6; cursor: wait; }
 .btn-sec { background: #4b5563; font-size: .8rem; padding: .35rem .7rem; }
+.acoes-header { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.acoes-header .btn-sec { font-size: .9rem; padding: .55rem 1rem; }
 .logs-summary { cursor: pointer; list-style: none; }
 .logs-summary h2 { margin-bottom: 0; }
+.filtro-logs { margin: .9rem 0; padding: .8rem; background: var(--cinza); border-radius: 8px; }
+.filtro-logs-acoes { display: flex; gap: .5rem; align-items: center; }
+.filtro-logs-acoes .btn-sec { font-size: .9rem; padding: .55rem .9rem; }
 .badge { display: inline-block; padding: .15rem .45rem; border-radius: 4px; font-size: .75rem; font-weight: 600; }
 .badge-sucesso { background: #dafbe1; color: #1a7f37; }
 .badge-erro { background: #ffebe9; color: #b02a2a; }
@@ -59,3 +64,17 @@ button:disabled { opacity: .6; cursor: wait; }
   white-space: pre-wrap;
   word-break: break-word;
 }
+.taxas-status { margin-top: .7rem; font-size: .85rem; color: var(--verde); font-weight: 600; }
+.taxas-tabela-wrap { margin-top: 1rem; }
+.taxas-tabela-wrap h3 { margin: 0 0 .4rem; font-size: .95rem; color: var(--azul); }
+.erro-box {
+  margin-top: 1rem;
+  padding: .75rem .9rem;
+  background: #ffebe9;
+  border: 1px solid #f5b5b5;
+  border-left: 4px solid #b02a2a;
+  border-radius: 6px;
+  color: #7d1a1a;
+  font-size: .86rem;
+}
+.erro-box ul { margin: .4rem 0 0; padding-left: 1.2rem; }

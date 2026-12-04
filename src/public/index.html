@@ -13,16 +13,32 @@
   </header>
 
   <main>
-    <section class="card">
-      <h2>Taxas de referencia</h2>
-      <button id="btnTaxas">Atualizar taxas do Banco Central</button>
+    <section class="card" id="cardTaxas">
+      <div class="card-header">
+        <h2>Taxas de referencia</h2>
+        <button id="btnTaxas">Atualizar taxas do Banco Central</button>
+      </div>
+      <div id="taxasStatus" class="taxas-status" hidden></div>
       <div id="taxas" class="grid-taxas"></div>
+      <div id="taxasTabelaWrap" class="taxas-tabela-wrap" hidden>
+        <h3>Taxas gravadas na tabela <code>taxas</code></h3>
+        <table id="tabelaTaxas">
+          <thead>
+            <tr><th>Indicador</th><th>Valor (%)</th><th>Data referencia</th><th>Atualizado em</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="taxasErro" class="erro-box" hidden></div>
     </section>
 
     <section class="card">
       <div class="card-header">
         <h2>Titulos disponiveis</h2>
-        <button id="btnAtualizar">Importar titulos do Tesouro Direto</button>
+        <div class="acoes-header">
+          <button id="btnAtualizar">Importar titulos do Tesouro Direto</button>
+          <button type="button" id="btnConsultaLog" class="btn-sec">Consulta LOG</button>
+        </div>
       </div>
       <p class="dica">
         Se a importacao direta falhar (HTTP 403), abra
@@ -41,12 +57,27 @@
       </table>
     </section>
 
-    <section class="card">
+    <section class="card" id="cardLogs">
       <details id="painelLogs">
         <summary class="card-header logs-summary">
-          <h2>Logs de importacao de titulos</h2>
+          <h2>Consulta de Log</h2>
           <button type="button" id="btnAtualizarLogs" class="btn-sec">Atualizar logs</button>
         </summary>
+        <form id="formFiltroLogs" class="filtro-logs">
+          <label>Data inicial
+            <input type="date" id="filtroLogDataInicio" />
+          </label>
+          <label>Data final
+            <input type="date" id="filtroLogDataFim" />
+          </label>
+          <label>mensagem_erro
+            <input type="text" id="filtroLogErro" placeholder="Trecho da mensagem de erro..." />
+          </label>
+          <div class="filtro-logs-acoes">
+            <button type="submit" id="btnFiltrarLogs">Consultar</button>
+            <button type="button" id="btnLimparFiltroLogs" class="btn-sec">Limpar</button>
+          </div>
+        </form>
         <table id="tabelaLogs">
           <thead>
             <tr>
@@ -56,7 +87,8 @@
               <th>Status</th>
               <th>Layout OK</th>
               <th>Importados</th>
-              <th>Arquivo / Erro</th>
+              <th>Arquivo</th>
+              <th>mensagem_erro</th>
               <th>Acao</th>
             </tr>
           </thead>

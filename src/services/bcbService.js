@@ -64,7 +64,7 @@ async function taxaComFallback(codigoSGS, indicadorFocus) {
   try {
     const f = await projecaoFocus(indicadorFocus);
     return { valor: f.valor, fonte: "Focus", data: f.data };
-  } catch (e) {
+  } catch {
     const s = await ultimoValorSGS(codigoSGS, 1);
     return { valor: s[0].valor, fonte: "SGS", data: s[0].data };
   }
@@ -75,34 +75,38 @@ function diarioParaAnual(taxaDiariaPercent) {
   return (Math.pow(1 + taxaDiariaPercent / 100, 252) - 1) * 100;
 }
 
-// Executa e retorna null em vez de propagar erro (isolamento por serie)
-async function tentar(promessa) {
+// Executa e registra erro na lista em vez de propagar (isolamento por serie)
+async function tentar(rotulo, promessa, erros) {
   try {
     return await promessa;
-  } catch {
+  } catch (err) {
+    erros.push(`${rotulo}: ${err.message}`);
     return null;
   }
 }
 
 async function buscarTaxasCompletas() {
+  const erros = [];
   const [
     selicAtual, selicDiaria, metaSelic, ipca12m, ipcaMensal,
     selicProj, ipcaProj, igpmProj,
   ] = await Promise.all([
-    tentar(ultimoValorSGS(11, 1)),
-    tentar(ultimoValorSGS(1178, 1)),
-    tentar(ultimoValorSGS(432, 1)),
-    tentar(ultimoValorSGS(4390, 1)),
-    tentar(ultimoValorSGS(433, 1)),
-    tentar(taxaComFallback(11, "Selic")),
-    tentar(taxaComFallback(4390, "IPCA")),
-    tentar(taxaComFallback(189, "IGP-M")),
+    tentar("Selic acumulada (SGS 11)", ultimoValorSGS(11, 1), erros),
+    tentar("Selic diaria (SGS 1178)", ultimoValorSGS(1178, 1), erros),
+    tentar("Meta Selic (SGS 432)", ultimoValorSGS(432, 1), erros),
+    tentar("IPCA 12m (SGS 4390)", ultimoValorSGS(4390, 1), erros),
+    tentar("IPCA mensal (SGS 433)", ultimoValorSGS(433, 1), erros),
+    tentar("Selic projetada (Focus/SGS 11)", taxaComFallback(11, "Selic"), erros),
+    tentar("IPCA projetado (Focus/SGS 4390)", taxaComFallback(4390, "IPCA"), erros),
+    tentar("IGP-M projetado (Focus/SGS 189)", taxaComFallback(189, "IGP-M"), erros),
   ]);
 
   const falhas = [selicAtual, selicDiaria, metaSelic, ipca12m, ipcaMensal, selicProj, ipcaProj, igpmProj]
     .filter((r) => r === null).length;
   if (falhas === 8) {
-    throw new Error("nenhuma serie do Banco Central respondeu");
+    const err = new Error("nenhuma serie do Banco Central respondeu");
+    err.erros = erros;
+    throw err;
   }
 
   // Selic convertida: usa a diaria (1178); se indisponivel ou absurda (>= 1% a.d.), usa a serie 11
@@ -114,76 +118,17 @@ async function buscarTaxasCompletas() {
       convertida_anual: diarioParaAnual(selicDiaria[0].valor),
       data: selicDiaria[0].data,
     };
-  } else if (selicAtual) {
-    selicDiariaInfo = {
-      valor: null,
-      convertida_anual: selicAtual[0].valor,
-      data: selicAtual[0].data,
-    };
-  }
-  return { data: item.Data, valor: parseFloat(item.Mediana) };
-}
-
-// Tenta a projecao Focus; se falhar, cai no ultimo valor historico do SGS
-async function taxaComFallback(codigoSGS, indicadorFocus) {
-  try {
-    const f = await projecaoFocus(indicadorFocus);
-    return { valor: f.valor, fonte: "Focus", data: f.data };
-  } catch (e) {
-    const s = await ultimoValorSGS(codigoSGS, 1);
-    return { valor: s[0].valor, fonte: "SGS", data: s[0].data };
-  }
-}
-
-// Converte taxa diaria (% a.d.) em taxa equivalente anual (% a.a.), base 252 uteis
-function diarioParaAnual(taxaDiariaPercent) {
-  return (Math.pow(1 + taxaDiariaPercent / 100, 252) - 1) * 100;
-}
-
-// Executa e retorna null em vez de propagar erro (isolamento por serie)
-async function tentar(promessa) {
-  try {
-    return await promessa;
-  } catch {
-    return null;
-  }
-}
-
-async function buscarTaxasCompletas() {
-  const [
-    selicAtual, selicDiaria, metaSelic, ipca12m, ipcaMensal,
-    selicProj, ipcaProj, igpmProj,
-  ] = await Promise.all([
-    tentar(ultimoValorSGS(11, 1)),
-    tentar(ultimoValorSGS(1178, 1)),
-    tentar(ultimoValorSGS(432, 1)),
-    tentar(ultimoValorSGS(4390, 1)),
-    tentar(ultimoValorSGS(433, 1)),
-    tentar(taxaComFallback(11, "Selic")),
-    tentar(taxaComFallback(4390, "IPCA")),
-    tentar(taxaComFallback(189, "IGP-M")),
-  ]);
-
-  const falhas = [selicAtual, selicDiaria, metaSelic, ipca12m, ipcaMensal, selicProj, ipcaProj, igpmProj]
-    .filter((r) => r === null).length;
-  if (falhas === 8) {
-    throw new Error("nenhuma serie do Banco Central respondeu");
-  }
-
-  // Selic convertida: usa a diaria (1178); se indisponivel, usa a serie 11
-  let selicDiariaInfo = null;
-  if (selicDiaria) {
-    selicDiariaInfo = {
-      valor: selicDiaria[0].valor,
-      convertida_anual: diarioParaAnual(selicDiaria[0].valor),
-      data: selicDiaria[0].data,
-    };
-  } else if (selicAtual) {
-    selicDiariaInfo = {
-      valor: null,
-      convertida_anual: selicAtual[0].valor,
-      data: selicAtual[0].data,
-    };
+  } else {
+    if (selicDiaria) {
+      erros.push("Selic diaria (SGS 1178): valor fora do intervalo esperado (>= 1% a.d.); usada serie 11.");
+    }
+    if (selicAtual) {
+      selicDiariaInfo = {
+        valor: null,
+        convertida_anual: selicAtual[0].valor,
+        data: selicAtual[0].data,
+      };
+    }
   }
 
   return {
@@ -195,6 +140,7 @@ async function buscarTaxasCompletas() {
     selic_proj: selicProj,
     ipca_proj: ipcaProj,
     igpm_proj: igpmProj,
+    erros,
   };
 }
 

@@ -66,16 +66,30 @@ async function carregarLogsImportacao() {
   const tbody = document.querySelector("#tabelaLogs tbody");
   if (!tbody) return;
   try {
-    const res = await fetch("/api/titulos/logs");
+    const params = new URLSearchParams();
+    const dataInicio = document.getElementById("filtroLogDataInicio")?.value || "";
+    const dataFim = document.getElementById("filtroLogDataFim")?.value || "";
+    const mensagemErro = document.getElementById("filtroLogErro")?.value.trim() || "";
+    if (dataInicio) params.set("dataInicio", dataInicio);
+    if (dataFim) params.set("dataFim", dataFim);
+    if (mensagemErro) params.set("mensagemErro", mensagemErro);
+
+    const qs = params.toString();
+    const res = await fetch(qs ? `/api/titulos/logs?${qs}` : "/api/titulos/logs");
     const logs = await res.json();
+    if (!res.ok) {
+      tbody.innerHTML = `<tr><td colspan="9" class="negativo">${escHtml(logs.erro || "Erro ao consultar logs.")}</td></tr>`;
+      return;
+    }
     if (!Array.isArray(logs) || !logs.length) {
-      tbody.innerHTML = '<tr><td colspan="8">Nenhum log de importacao registrado ainda.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9">Nenhum log encontrado para os filtros informados.</td></tr>';
       return;
     }
     tbody.innerHTML = logs.map((l) => {
       const cls = l.status === "SUCESSO" ? "badge-sucesso" : l.status === "PARCIAL" ? "badge-parcial" : "badge-erro";
       const compat = l.layout_compativel === 1 ? "Sim" : l.layout_compativel === 0 ? "Nao" : "-";
-      const info = l.nome_arquivo ? escHtml(l.nome_arquivo) : l.mensagem_erro ? escHtml(l.mensagem_erro.slice(0, 60)) : "-";
+      const arquivo = l.nome_arquivo ? escHtml(l.nome_arquivo) : "-";
+      const msgErro = l.mensagem_erro ? escHtml(l.mensagem_erro.slice(0, 80)) : "-";
       const dt = l.criado_em ? new Date(l.criado_em).toLocaleString("pt-BR") : "-";
       return `<tr>
         <td>#${l.id}</td>
@@ -84,12 +98,13 @@ async function carregarLogsImportacao() {
         <td><span class="badge ${cls}">${escHtml(l.status)}</span></td>
         <td>${compat}</td>
         <td>${l.qtd_importados}/${l.qtd_recebidos}</td>
-        <td>${info}</td>
+        <td>${arquivo}</td>
+        <td title="${escHtml(l.mensagem_erro || "")}">${msgErro}</td>
         <td><button type="button" class="btn-sec btn-ver-log" data-id="${l.id}">Detalhes</button></td>
       </tr>`;
     }).join("");
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8">Erro ao carregar logs: ${escHtml(err.message)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">Erro ao carregar logs: ${escHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -128,6 +143,25 @@ async function verDetalheLog(id) {
     div.innerHTML = `<p class="negativo">Erro ao carregar detalhe: ${escHtml(err.message)}</p>`;
   }
 }
+
+document.getElementById("btnConsultaLog")?.addEventListener("click", () => {
+  const painel = document.getElementById("painelLogs");
+  if (painel) painel.open = true;
+  document.getElementById("cardLogs")?.scrollIntoView({ behavior: "smooth" });
+  carregarLogsImportacao();
+});
+
+document.getElementById("formFiltroLogs")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  carregarLogsImportacao();
+});
+
+document.getElementById("btnLimparFiltroLogs")?.addEventListener("click", () => {
+  document.getElementById("filtroLogDataInicio").value = "";
+  document.getElementById("filtroLogDataFim").value = "";
+  document.getElementById("filtroLogErro").value = "";
+  carregarLogsImportacao();
+});
 
 document.getElementById("btnAtualizarLogs")?.addEventListener("click", (e) => {
   e.preventDefault();
@@ -188,28 +222,147 @@ document.getElementById("arquivoTitulos").addEventListener("change", async (e) =
   }
 });
 
-document.getElementById("btnTaxas").addEventListener("click", async () => {
-  const res = await fetch("/api/taxas");
-  const json = await res.json();
-  if (json.erro) return alert(json.erro);
+const NOMES_INDICADORES = {
+  SELIC: "Selic acum. mes (SGS 11)",
+  SELIC_DIARIA: "Selic diaria (SGS 1178)",
+  SELIC_ANUAL_CONV: "Selic convertida p/ ano",
+  META_SELIC: "Meta Selic (SGS 432)",
+  IPCA_12M: "IPCA acum. 12 meses (SGS 4390)",
+  IPCA_MENSAL: "IPCA mensal (SGS 433)",
+  IPCA_PROJ: "IPCA projetado (Focus)",
+  SELIC_PROJ: "Selic projetada (Focus)",
+  IGPM_PROJ: "IGP-M projetado (Focus)",
+};
+
+function renderizarTaxasReferencia(json) {
   const div = document.getElementById("taxas");
+  const tabelaWrap = document.getElementById("taxasTabelaWrap");
+  const tbody = document.querySelector("#tabelaTaxas tbody");
+  const erroDiv = document.getElementById("taxasErro");
+  const statusDiv = document.getElementById("taxasStatus");
+
+  const mapaTabela = new Map();
+  for (const r of json.tabela_taxas || []) {
+    mapaTabela.set(r.indicador, r);
+  }
+  const doBanco = (ind) => {
+    const r = mapaTabela.get(ind);
+    return r ? { valor: r.valor, data: fmtData(r.data_referencia), fonte: "cache MySQL" } : null;
+  };
+
+  const selicDiaria = json.selic_diaria || (mapaTabela.has("SELIC_DIARIA") || mapaTabela.has("SELIC_ANUAL_CONV") ? {
+    valor: mapaTabela.get("SELIC_DIARIA")?.valor ?? null,
+    convertida_anual: mapaTabela.get("SELIC_ANUAL_CONV")?.valor ?? null,
+    data: fmtData(mapaTabela.get("SELIC_DIARIA")?.data_referencia || mapaTabela.get("SELIC_ANUAL_CONV")?.data_referencia),
+  } : null);
+  const selicAtual = json.selic_atual || doBanco("SELIC");
+  const metaSelic = json.meta_selic || doBanco("META_SELIC");
+  const ipca12m = json.ipca_12m || doBanco("IPCA_12M");
+  const ipcaMensal = json.ipca_mensal || doBanco("IPCA_MENSAL");
+  const ipcaProj = json.ipca_proj || doBanco("IPCA_PROJ");
+  const selicProj = json.selic_proj || doBanco("SELIC_PROJ");
+  const igpmProj = json.igpm_proj || doBanco("IGPM_PROJ");
+
   const item = (nome, valor, data, extra = "") => `
     <div class="taxa-item">
-      <div class="nome">${nome}</div>
-      <div class="valor">${valor}</div>
-      <div class="data">${data || ""} ${extra}</div>
+      <div class="nome">${escHtml(nome)}</div>
+      <div class="valor">${escHtml(valor)}</div>
+      <div class="data">${escHtml(data ? fmtData(data) : "")} ${escHtml(extra)}</div>
     </div>`;
-  const info = (o) => (o ? { valor: o.valor, data: o.data, fonte: o.fonte } : null);
-  div.innerHTML =
-    item("Selic diaria (SGS 1178)", fmtTaxa(json.selic_diaria && json.selic_diaria.valor) + " a.d.", json.selic_diaria && json.selic_diaria.data) +
-    item("Selic convertida p/ ano", fmtTaxa(json.selic_diaria && json.selic_diaria.convertida_anual) + " a.a.", json.selic_diaria && json.selic_diaria.data, "(base 252 du)") +
-    item("Selic acum. mes (SGS 11)", json.selic_atual ? fmtTaxa(json.selic_atual.valor) + " a.a." : "-", json.selic_atual && json.selic_atual.data) +
-    item("Meta Selic (SGS 432)", json.meta_selic ? fmtTaxa(json.meta_selic.valor) : "-", json.meta_selic && json.meta_selic.data) +
-    item("IPCA acum. 12 meses (SGS 4390)", json.ipca_12m ? fmtTaxa(json.ipca_12m.valor) : "-", json.ipca_12m && json.ipca_12m.data) +
-    item("IPCA mensal (SGS 433)", json.ipca_mensal ? fmtTaxa(json.ipca_mensal.valor) : "-", json.ipca_mensal && json.ipca_mensal.data) +
-    item("IPCA projetado (Focus)", json.ipca_proj ? fmtTaxa(json.ipca_proj.valor) : "-", json.ipca_proj && json.ipca_proj.data, json.ipca_proj ? `(${json.ipca_proj.fonte})` : "") +
-    item("Selic projetada (Focus)", json.selic_proj ? fmtTaxa(json.selic_proj.valor) : "-", json.selic_proj && json.selic_proj.data, json.selic_proj ? `(${json.selic_proj.fonte})` : "") +
-    item("IGP-M projetado (Focus)", json.igpm_proj ? fmtTaxa(json.igpm_proj.valor) : "-", json.igpm_proj && json.igpm_proj.data, json.igpm_proj ? `(${json.igpm_proj.fonte})` : "");
+
+  const fmtDataTaxa = (d) => (!d ? "" : /^\d{4}-\d{2}-\d{2}/.test(String(d)) ? fmtData(d) : String(d));
+  const itemTaxa = (nome, valor, data, extra = "") => item(nome, valor, fmtDataTaxa(data), extra);
+
+  const temDados = selicDiaria || selicAtual || metaSelic || ipca12m || ipcaMensal || ipcaProj || selicProj || igpmProj;
+  if (temDados) {
+    div.innerHTML =
+      itemTaxa("Selic diaria (SGS 1178)", selicDiaria && selicDiaria.valor != null ? fmtTaxa(selicDiaria.valor) + " a.d." : "-", selicDiaria && selicDiaria.data) +
+      itemTaxa("Selic convertida p/ ano", selicDiaria && selicDiaria.convertida_anual != null ? fmtTaxa(selicDiaria.convertida_anual) + " a.a." : "-", selicDiaria && selicDiaria.data, "(base 252 du)") +
+      itemTaxa("Selic acum. mes (SGS 11)", selicAtual ? fmtTaxa(selicAtual.valor) + " a.a." : "-", selicAtual && selicAtual.data) +
+      itemTaxa("Meta Selic (SGS 432)", metaSelic ? fmtTaxa(metaSelic.valor) : "-", metaSelic && metaSelic.data) +
+      itemTaxa("IPCA acum. 12 meses (SGS 4390)", ipca12m ? fmtTaxa(ipca12m.valor) : "-", ipca12m && ipca12m.data) +
+      itemTaxa("IPCA mensal (SGS 433)", ipcaMensal ? fmtTaxa(ipcaMensal.valor) : "-", ipcaMensal && ipcaMensal.data) +
+      itemTaxa("IPCA projetado (Focus)", ipcaProj ? fmtTaxa(ipcaProj.valor) : "-", ipcaProj && ipcaProj.data, ipcaProj && ipcaProj.fonte ? `(${ipcaProj.fonte})` : "") +
+      itemTaxa("Selic projetada (Focus)", selicProj ? fmtTaxa(selicProj.valor) : "-", selicProj && selicProj.data, selicProj && selicProj.fonte ? `(${selicProj.fonte})` : "") +
+      itemTaxa("IGP-M projetado (Focus)", igpmProj ? fmtTaxa(igpmProj.valor) : "-", igpmProj && igpmProj.data, igpmProj && igpmProj.fonte ? `(${igpmProj.fonte})` : "");
+  } else {
+    div.innerHTML = "";
+  }
+
+  const linhas = json.tabela_taxas || [];
+  if (linhas.length) {
+    tbody.innerHTML = linhas.map((r) => {
+      const suf = r.indicador === "SELIC_DIARIA" ? " a.d." : " a.a.";
+      const dtAtu = r.atualizado_em ? new Date(r.atualizado_em).toLocaleString("pt-BR") : "-";
+      const rotulo = NOMES_INDICADORES[r.indicador] ? `${r.indicador} — ${NOMES_INDICADORES[r.indicador]}` : r.indicador;
+      return `<tr>
+        <td>${escHtml(rotulo)}</td>
+        <td>${escHtml(fmtTaxa(r.valor) + (r.indicador.startsWith("IPCA") || r.indicador.startsWith("IGPM") || r.indicador === "META_SELIC" ? "" : suf))}</td>
+        <td>${escHtml(fmtData(r.data_referencia))}</td>
+        <td>${escHtml(dtAtu)}</td>
+      </tr>`;
+    }).join("");
+    tabelaWrap.hidden = false;
+  } else {
+    tbody.innerHTML = "";
+    tabelaWrap.hidden = true;
+  }
+
+  const erros = [];
+  if (json.erro) erros.push(json.erro);
+  for (const e of json.erros || []) {
+    if (!erros.includes(e)) erros.push(e);
+  }
+
+  if (statusDiv) {
+    if (linhas.length && !json.erro) {
+      statusDiv.textContent = `Tabela taxas atualizada (${linhas.length} indicadores).`;
+      statusDiv.hidden = false;
+    } else {
+      statusDiv.hidden = true;
+    }
+  }
+
+  if (erros.length) {
+    erroDiv.innerHTML = `<strong>Erro(s) ao atualizar taxas:</strong><ul>${erros.map((e) => `<li>${escHtml(e)}</li>`).join("")}</ul>`;
+    erroDiv.hidden = false;
+  } else {
+    erroDiv.innerHTML = "";
+    erroDiv.hidden = true;
+  }
+}
+
+async function carregarTaxasSalvas() {
+  try {
+    const res = await fetch("/api/taxas/salvas");
+    const json = await res.json();
+    if ((json.tabela_taxas && json.tabela_taxas.length) || json.erro) {
+      renderizarTaxasReferencia(json);
+      const statusDiv = document.getElementById("taxasStatus");
+      if (statusDiv && !json.erro && json.tabela_taxas?.length) {
+        statusDiv.textContent = `Taxas carregadas da tabela taxas (${json.tabela_taxas.length} indicadores).`;
+        statusDiv.hidden = false;
+      }
+    }
+  } catch {
+    // silencio na carga inicial se o banco ainda nao responder
+  }
+}
+
+document.getElementById("btnTaxas").addEventListener("click", async () => {
+  const btn = document.getElementById("btnTaxas");
+  const erroDiv = document.getElementById("taxasErro");
+  btn.disabled = true;
+  if (erroDiv) erroDiv.hidden = true;
+  try {
+    const res = await fetch("/api/taxas");
+    const json = await res.json();
+    renderizarTaxasReferencia(json);
+  } catch (err) {
+    renderizarTaxasReferencia({ erro: `Falha na requisicao: ${err.message}`, tabela_taxas: [] });
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 document.getElementById("formSim").addEventListener("submit", async (e) => {
@@ -260,5 +413,6 @@ document.getElementById("formSim").addEventListener("submit", async (e) => {
   document.getElementById("cardResultado").scrollIntoView({ behavior: "smooth" });
 });
 
+carregarTaxasSalvas();
 carregarTitulos();
 carregarLogsImportacao();
