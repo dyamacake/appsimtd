@@ -33,7 +33,7 @@ async function carregarTitulos() {
       `<option value="${t.id}" data-taxa="${t.taxa_rendimento ?? ""}">${t.nome}</option>`);
   }
   if (!titulos.length) {
-    tbody.innerHTML = '<tr><td colspan="4">Nenhum titulo importado. Clique em "Importar titulos do Tesouro Direto".</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="4">Nenhum titulo importado. Clique em "Importar titulos do Tesouro Direto" ou use o arquivo JSON.</td></tr>';
   }
 }
 
@@ -51,6 +51,27 @@ document.getElementById("btnAtualizar").addEventListener("click", async () => {
   carregarTitulos();
 });
 
+// Importacao alternativa por arquivo (quando o site bloqueia a requisicao direta)
+document.getElementById("arquivoTitulos").addEventListener("change", async (e) => {
+  const arquivo = e.target.files[0];
+  if (!arquivo) return;
+  try {
+    const texto = await arquivo.text();
+    const json = JSON.parse(texto);
+    const res = await fetch("/api/titulos/importar", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(json),
+    });
+    const resp = await res.json();
+    if (resp.erro) return alert(resp.erro);
+    alert(`${resp.importados} titulos importados do arquivo.`);
+    carregarTitulos();
+  } catch (err) {
+    alert("Arquivo invalido: " + err.message);
+  } finally {
+    e.target.value = "";
+  }
+});
+
 document.getElementById("btnTaxas").addEventListener("click", async () => {
   const res = await fetch("/api/taxas");
   const json = await res.json();
@@ -62,16 +83,17 @@ document.getElementById("btnTaxas").addEventListener("click", async () => {
       <div class="valor">${valor}</div>
       <div class="data">${data || ""} ${extra}</div>
     </div>`;
+  const info = (o) => (o ? { valor: o.valor, data: o.data, fonte: o.fonte } : null);
   div.innerHTML =
-    item("Selic diaria (SGS 1178)", fmtTaxa(json.selic_diaria.valor) + " a.d.", json.selic_diaria.data) +
-    item("Selic convertida p/ ano", fmtTaxa(json.selic_diaria.convertida_anual) + " a.a.", json.selic_diaria.data, "(base 252 du)") +
-    item("Selic acum. mes (SGS 11)", fmtTaxa(json.selic_atual.valor) + " a.a.", json.selic_atual.data) +
-    item("Meta Selic (SGS 432)", fmtTaxa(json.meta_selic.valor), json.meta_selic.data) +
-    item("IPCA acum. 12 meses (SGS 4390)", fmtTaxa(json.ipca_12m.valor), json.ipca_12m.data) +
-    item("IPCA mensal (SGS 433)", fmtTaxa(json.ipca_mensal.valor), json.ipca_mensal.data) +
-    item("IPCA projetado (Focus)", fmtTaxa(json.ipca_proj.valor), json.ipca_proj.data, `(${json.ipca_proj.fonte})`) +
-    item("Selic projetada (Focus)", fmtTaxa(json.selic_proj.valor), json.selic_proj.data, `(${json.selic_proj.fonte})`) +
-    item("IGP-M projetado (Focus)", fmtTaxa(json.igpm_proj.valor), json.igpm_proj.data, `(${json.igpm_proj.fonte})`);
+    item("Selic diaria (SGS 1178)", fmtTaxa(json.selic_diaria && json.selic_diaria.valor) + " a.d.", json.selic_diaria && json.selic_diaria.data) +
+    item("Selic convertida p/ ano", fmtTaxa(json.selic_diaria && json.selic_diaria.convertida_anual) + " a.a.", json.selic_diaria && json.selic_diaria.data, "(base 252 du)") +
+    item("Selic acum. mes (SGS 11)", json.selic_atual ? fmtTaxa(json.selic_atual.valor) + " a.a." : "-", json.selic_atual && json.selic_atual.data) +
+    item("Meta Selic (SGS 432)", json.meta_selic ? fmtTaxa(json.meta_selic.valor) : "-", json.meta_selic && json.meta_selic.data) +
+    item("IPCA acum. 12 meses (SGS 4390)", json.ipca_12m ? fmtTaxa(json.ipca_12m.valor) : "-", json.ipca_12m && json.ipca_12m.data) +
+    item("IPCA mensal (SGS 433)", json.ipca_mensal ? fmtTaxa(json.ipca_mensal.valor) : "-", json.ipca_mensal && json.ipca_mensal.data) +
+    item("IPCA projetado (Focus)", json.ipca_proj ? fmtTaxa(json.ipca_proj.valor) : "-", json.ipca_proj && json.ipca_proj.data, json.ipca_proj ? `(${json.ipca_proj.fonte})` : "") +
+    item("Selic projetada (Focus)", json.selic_proj ? fmtTaxa(json.selic_proj.valor) : "-", json.selic_proj && json.selic_proj.data, json.selic_proj ? `(${json.selic_proj.fonte})` : "") +
+    item("IGP-M projetado (Focus)", json.igpm_proj ? fmtTaxa(json.igpm_proj.valor) : "-", json.igpm_proj && json.igpm_proj.data, json.igpm_proj ? `(${json.igpm_proj.fonte})` : "");
 });
 
 document.getElementById("formSim").addEventListener("submit", async (e) => {

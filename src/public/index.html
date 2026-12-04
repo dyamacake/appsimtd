@@ -9,7 +9,7 @@
 <body>
   <header>
     <h1>Simulador Tesouro Direto</h1>
-    <p>Compare titulos do Tesouro Direto com a Selic e o IPCA</p>
+    <p>Compare titulos do Tesouro Direto com a Selic, IPCA e IGP-M</p>
   </header>
 
   <main>
@@ -24,6 +24,15 @@
         <h2>Titulos disponiveis</h2>
         <button id="btnAtualizar">Importar titulos do Tesouro Direto</button>
       </div>
+      <p class="dica">
+        Se a importacao direta falhar (HTTP 403), abra
+        <a href="https://www.tesourodireto.com.br/json/precotaxatesourodireto.json" target="_blank">este link</a>
+        no navegador, salve a pagina como arquivo JSON (Ctrl+S) e selecione abaixo:
+      </p>
+      <label class="upload-label">
+        Importar via arquivo JSON:
+        <input type="file" id="arquivoTitulos" accept=".json,application/json" />
+      </label>
       <table id="tabelaTitulos">
         <thead>
           <tr><th>Titulo</th><th>Vencimento</th><th>Taxa (% a.a.)</th><th>Preco unitario</th></tr>
@@ -38,7 +47,7 @@
         <label>Titulo
           <select id="selTitulo"><option value="">-- selecione --</option></select>
         </label>
-        <label>Taxa anual (% a.a.) <input type="number" id="taxaAnual" step="0.01" min="0" placeholder="ex: 6.25" /></label>
+        <label>Taxa anual (% a.a.) <input type="number" id="taxaAnual" step="0.0001" min="0" placeholder="ex: 6.25" /></label>
         <label>Aporte inicial (R$) <input type="number" id="aporteInicial" step="0.01" min="0" value="1000" /></label>
         <label>Aporte mensal (R$) <input type="number" id="aporteMensal" step="0.01" min="0" value="500" /></label>
         <label>Prazo (anos) <input type="number" id="anos" step="1" min="1" max="50" value="10" /></label>

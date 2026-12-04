@@ -96,3 +96,14 @@ simulador-tesouro/
   `(1 + i_d)^252 - 1`. Se a serie 1178 falhar, cai na serie 11.
 - Novas colunas no MySQL: rode a migracao do fim do db/schema.sql
   (ALTER TABLE ... MODIFY/ADD COLUMN) se ja tiver criado o banco na versao 1.0.
+
+## Versao 1.2 (correcoes)
+
+- Taxas BCB: requisicoes com Cache-Control no-store; 304/429 disparam nova tentativa
+  (ate 3x). Falha em uma serie nao derruba as demais — a resposta vem com null no
+  campo afetado.
+- Selic convertida: validacao de sanidade — se a serie diaria (1178) vier absurda
+  (>= 1% a.d.), usa a serie 11 como base da taxa anual.
+- Titulos: novo endpoint POST /api/titulos/importar. Se o botao direto falhar com
+  HTTP 403 (Cloudflare bloqueia requisicoes nao-browser), baixe o JSON pelo link da
+  tela e selecione o arquivo no campo "Importar via arquivo JSON".

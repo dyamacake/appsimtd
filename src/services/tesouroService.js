@@ -1,7 +1,8 @@
 // Importa titulos e taxas do Tesouro Direto
 // JSON oficial: https://www.tesourodireto.com.br/json/precotaxatesourodireto.json
-// Nota: o servidor do Tesouro bloqueia requisicoes sem User-Agent de navegador (HTTP 403),
-// por isso enviamos cabecalhos de browser.
+// Nota: o site usa Cloudflare e pode bloquear requisicoes feitas fora do navegador
+// (HTTP 403 por fingerprint TLS). Se isso ocorrer, use a importacao por arquivo:
+// baixe o JSON no navegador e envie pelo campo de arquivo da tela.
 
 const TD_URL = "https://www.tesourodireto.com.br/json/precotaxatesourodireto.json";
 
@@ -11,6 +12,9 @@ const HEADERS = {
   Accept: "application/json, text/javascript, */*; q=0.01",
   "Accept-Language": "pt-BR,pt;q=0.9",
   Referer: "https://www.tesourodireto.com.br/titulos/precos-e-taxas.htm",
+  "Sec-Fetch-Dest": "empty",
+  "Sec-Fetch-Mode": "cors",
+  "Sec-Fetch-Site": "same-origin",
 };
 
 function parseDataBR(str) {
@@ -56,6 +60,20 @@ function tipoTitulo(nome) {
   return "PRE";
 }
 
+// Converte o objeto JSON do Tesouro (campo ListaTitulos) em linhas normalizadas
+function parseListaTitulos(json) {
+  const lista = (json && (json.ListaTitulos || json.listaTitulos)) || [];
+  return lista
+    .map((t) => ({
+      nome: t["Nome do Titulo"] || t.nome,
+      vencimento: parseDataBR(t.Vencimento),
+      taxa_rendimento: parseTaxa(t["Taxa de Rendimento (x%/a.a)"]),
+      preco_unitario: parsePreco(t["Preco Unitario (R$)"]),
+      taxa_tipo: tipoTitulo(t["Nome do Titulo"]),
+    }))
+    .filter((t) => t.nome); // ignora linhas malformadas
+}
+
 async function buscarTitulosTD() {
   let res;
   try {
@@ -66,7 +84,9 @@ async function buscarTitulosTD() {
   if (!res.ok) {
     throw new Error(
       `Tesouro Direto retornou HTTP ${res.status}. ` +
-      `O servidor pode estar bloqueando requisicoes automaticas; tente novamente em alguns minutos.`
+      `O site provavelmente bloqueou a requisicao automatica (protecao Cloudflare). ` +
+      `Alternativa: abra https://www.tesourodireto.com.br/json/precotaxatesourodireto.json ` +
+      `no navegador, salve o arquivo e use a opcao de importar arquivo na tela do app.`
     );
   }
 
@@ -78,16 +98,7 @@ async function buscarTitulosTD() {
   } catch {
     texto = new TextDecoder("iso-8859-1").decode(buf);
   }
-  const json = JSON.parse(texto);
-  const lista = json.ListaTitulos || [];
-
-  return lista.map((t) => ({
-    nome: t["Nome do Titulo"] || t.nome,
-    vencimento: parseDataBR(t.Vencimento),
-    taxa_rendimento: parseTaxa(t["Taxa de Rendimento (x%/a.a)"]),
-    preco_unitario: parsePreco(t["Preco Unitario (R$)"]),
-    taxa_tipo: tipoTitulo(t["Nome do Titulo"]),
-  })).filter((t) => t.nome); // ignora linhas malformadas
+  return parseListaTitulos(JSON.parse(texto));
 }
 
-module.exports = { buscarTitulosTD };
+module.exports = { buscarTitulosTD, parseListaTitulos };
