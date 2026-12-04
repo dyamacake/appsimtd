@@ -4,7 +4,7 @@ const path = require("path");
 const apiRoutes = require("./routes/api");
 
 const app = express();
-app.use(express.json({ limit: "5mb" })); // permite importar o JSON do Tesouro via upload
+app.use(express.json({ limit: "10mb" })); // permite importar o JSON do Tesouro e enviar conteudo bruto para log
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/api", apiRoutes);
 

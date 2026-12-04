@@ -42,6 +42,31 @@
     </section>
 
     <section class="card">
+      <details id="painelLogs">
+        <summary class="card-header logs-summary">
+          <h2>Logs de importacao de titulos</h2>
+          <button type="button" id="btnAtualizarLogs" class="btn-sec">Atualizar logs</button>
+        </summary>
+        <table id="tabelaLogs">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Data/Hora</th>
+              <th>Origem</th>
+              <th>Status</th>
+              <th>Layout OK</th>
+              <th>Importados</th>
+              <th>Arquivo / Erro</th>
+              <th>Acao</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div id="detalheLog" class="logs-detalhe" hidden></div>
+      </details>
+    </section>
+
+    <section class="card">
       <h2>Nova simulacao</h2>
       <form id="formSim">
         <label>Titulo

@@ -43,12 +43,122 @@ document.getElementById("selTitulo").addEventListener("change", (e) => {
   if (taxa) document.getElementById("taxaAnual").value = taxa;
 });
 
+const escHtml = (s) =>
+  String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const fmtJson = (v) => {
+  if (v == null) return "-";
+  if (typeof v === "string") {
+    try {
+      return JSON.stringify(JSON.parse(v), null, 2);
+    } catch {
+      return v;
+    }
+  }
+  return JSON.stringify(v, null, 2);
+};
+
+async function carregarLogsImportacao() {
+  const tbody = document.querySelector("#tabelaLogs tbody");
+  if (!tbody) return;
+  try {
+    const res = await fetch("/api/titulos/logs");
+    const logs = await res.json();
+    if (!Array.isArray(logs) || !logs.length) {
+      tbody.innerHTML = '<tr><td colspan="8">Nenhum log de importacao registrado ainda.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = logs.map((l) => {
+      const cls = l.status === "SUCESSO" ? "badge-sucesso" : l.status === "PARCIAL" ? "badge-parcial" : "badge-erro";
+      const compat = l.layout_compativel === 1 ? "Sim" : l.layout_compativel === 0 ? "Nao" : "-";
+      const info = l.nome_arquivo ? escHtml(l.nome_arquivo) : l.mensagem_erro ? escHtml(l.mensagem_erro.slice(0, 60)) : "-";
+      const dt = l.criado_em ? new Date(l.criado_em).toLocaleString("pt-BR") : "-";
+      return `<tr>
+        <td>#${l.id}</td>
+        <td>${escHtml(dt)}</td>
+        <td>${escHtml(l.origem)}</td>
+        <td><span class="badge ${cls}">${escHtml(l.status)}</span></td>
+        <td>${compat}</td>
+        <td>${l.qtd_importados}/${l.qtd_recebidos}</td>
+        <td>${info}</td>
+        <td><button type="button" class="btn-sec btn-ver-log" data-id="${l.id}">Detalhes</button></td>
+      </tr>`;
+    }).join("");
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="8">Erro ao carregar logs: ${escHtml(err.message)}</td></tr>`;
+  }
+}
+
+async function verDetalheLog(id) {
+  const div = document.getElementById("detalheLog");
+  if (!div) return;
+  div.hidden = false;
+  div.innerHTML = "Carregando detalhe do log...";
+  try {
+    const res = await fetch(`/api/titulos/logs/${id}`);
+    const log = await res.json();
+    if (log.erro) {
+      div.innerHTML = `<p class="negativo">${escHtml(log.erro)}</p>`;
+      return;
+    }
+    div.innerHTML = `
+      <div class="card-header">
+        <strong>Log #${log.id} — ${escHtml(log.origem)} (${escHtml(log.acao)})</strong>
+        <button type="button" class="btn-sec" id="btnFecharDetalheLog">Fechar</button>
+      </div>
+      <p><small>Status: <strong>${escHtml(log.status)}</strong> | HTTP: ${log.http_status ?? "-"} | Arquivo: ${escHtml(log.nome_arquivo || "-")} | Tamanho: ${log.tamanho_bytes ?? "-"} bytes | Duracao: ${log.duracao_ms ?? "-"} ms</small></p>
+      ${log.mensagem_erro ? `<p class="negativo"><strong>Erro:</strong> ${escHtml(log.mensagem_erro)}</p>` : ""}
+      <h3>Layout esperado</h3>
+      <pre>${escHtml(fmtJson(log.layout_esperado))}</pre>
+      <h3>Layout recebido (importacao)</h3>
+      <pre>${escHtml(fmtJson(log.layout_recebido))}</pre>
+      <h3>Dados normalizados / importados</h3>
+      <pre>${escHtml(fmtJson(log.dados_importados))}</pre>
+      <h3>Conteudo / valor bruto recebido</h3>
+      <pre>${escHtml(log.conteudo_bruto ?? "-")}</pre>
+    `;
+    document.getElementById("btnFecharDetalheLog").addEventListener("click", () => {
+      div.hidden = true;
+    });
+  } catch (err) {
+    div.innerHTML = `<p class="negativo">Erro ao carregar detalhe: ${escHtml(err.message)}</p>`;
+  }
+}
+
+document.getElementById("btnAtualizarLogs")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  document.getElementById("painelLogs").open = true;
+  carregarLogsImportacao();
+});
+
+document.querySelector("#tabelaLogs tbody")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".btn-ver-log");
+  if (btn) verDetalheLog(btn.dataset.id);
+});
+
 document.getElementById("btnAtualizar").addEventListener("click", async () => {
-  const res = await fetch("/api/titulos/atualizar", { method: "POST" });
-  const json = await res.json();
-  if (json.erro) return alert(json.erro);
-  alert(`${json.importados} titulos importados/atualizados.`);
-  carregarTitulos();
+  const btn = document.getElementById("btnAtualizar");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/titulos/atualizar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ acao: "CLICK_BTN_ATUALIZAR" }),
+    });
+    const json = await res.json();
+    if (json.erro) return alert(json.erro);
+    alert(`${json.importados} titulos importados/atualizados.`);
+    carregarTitulos();
+  } catch (err) {
+    alert("Erro ao importar titulos: " + err.message);
+  } finally {
+    btn.disabled = false;
+    carregarLogsImportacao();
+  }
 });
 
 // Importacao alternativa por arquivo (quando o site bloqueia a requisicao direta)
@@ -57,18 +167,24 @@ document.getElementById("arquivoTitulos").addEventListener("change", async (e) =
   if (!arquivo) return;
   try {
     const texto = await arquivo.text();
-    const json = JSON.parse(texto);
     const res = await fetch("/api/titulos/importar", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(json),
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        acao: "SELECIONAR_ARQUIVO_JSON",
+        arquivo: { nome: arquivo.name, tamanho: arquivo.size, tipo: arquivo.type },
+        conteudoBruto: texto,
+      }),
     });
     const resp = await res.json();
     if (resp.erro) return alert(resp.erro);
     alert(`${resp.importados} titulos importados do arquivo.`);
     carregarTitulos();
   } catch (err) {
-    alert("Arquivo invalido: " + err.message);
+    alert("Erro ao enviar arquivo: " + err.message);
   } finally {
     e.target.value = "";
+    carregarLogsImportacao();
   }
 });
 
@@ -145,3 +261,4 @@ document.getElementById("formSim").addEventListener("submit", async (e) => {
 });
 
 carregarTitulos();
+carregarLogsImportacao();

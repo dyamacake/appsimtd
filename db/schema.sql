@@ -46,9 +46,34 @@ CREATE TABLE IF NOT EXISTS simulacoes (
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Logs de importacao de titulos (botao direto e upload de arquivo JSON)
+CREATE TABLE IF NOT EXISTS logs_importacao_titulos (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  origem ENUM('TESOURO_DIRETO_BOTAO', 'ARQUIVO_JSON') NOT NULL,
+  acao VARCHAR(80) NOT NULL COMMENT 'Ex: CLICK_BTN_ATUALIZAR, SELECIONAR_ARQUIVO_JSON',
+  status ENUM('SUCESSO', 'ERRO', 'PARCIAL') NOT NULL,
+  http_status INT NULL COMMENT 'Status HTTP retornado pelo Tesouro Direto ou validacao',
+  nome_arquivo VARCHAR(255) NULL COMMENT 'Nome do arquivo na importacao manual JSON',
+  tamanho_bytes INT NULL COMMENT 'Tamanho em bytes do arquivo ou resposta recebida',
+  layout_esperado JSON NOT NULL COMMENT 'Contrato esperado pelo parser (entrada e destino)',
+  layout_recebido JSON NULL COMMENT 'Chaves, tipos e diferencas detectadas no payload recebido',
+  layout_compativel TINYINT(1) NULL COMMENT '1 = atende ao layout esperado, 0 = divergente',
+  conteudo_bruto LONGTEXT NULL COMMENT 'JSON/HTML/texto exato recebido antes do parse',
+  dados_importados JSON NULL COMMENT 'Array de titulos normalizados apos o parse',
+  qtd_recebidos INT NOT NULL DEFAULT 0,
+  qtd_importados INT NOT NULL DEFAULT 0,
+  qtd_ignorados INT NOT NULL DEFAULT 0,
+  mensagem_erro TEXT NULL,
+  duracao_ms INT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_logs_imp_origem_data (origem, criado_em),
+  INDEX idx_logs_imp_status (status, criado_em)
+);
+
 -- ============================================================
 -- MIGRACAO (se voce ja criou o banco com a versao anterior):
 -- ALTER TABLE titulos MODIFY preco_unitario DECIMAL(14,8) NULL;
 -- ALTER TABLE titulos MODIFY taxa_rendimento DECIMAL(9,6) NULL;
 -- ALTER TABLE simulacoes ADD COLUMN igpm_proj DECIMAL(9,6) NULL AFTER selic_proj;
+-- Execute o CREATE TABLE IF NOT EXISTS logs_importacao_titulos acima.
 -- ============================================================
